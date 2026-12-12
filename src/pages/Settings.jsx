@@ -4,7 +4,8 @@ import { AuthContext } from '../contexts/AuthContext';
 import { Camera, Save, AlertCircle, User, Eye, EyeOff } from 'lucide-react';
 
 const Settings = () => {
-  const { user, signOut } = useContext(AuthContext);
+  const { user, isAdmin, signOut } = useContext(AuthContext);
+  const roleLabel = isAdmin ? 'Administrador' : 'Professor';
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -124,7 +125,7 @@ const Settings = () => {
   };
 
   const handleDeleteAccount = async () => {
-    if (window.confirm('CUIDADO! Você está prestes a excluir SUA CONTA DE ADMINISTRADOR permanentemente. Todo o seu progresso e acesso serão perdidos. Tem certeza absoluta?')) {
+    if (window.confirm(`CUIDADO! Você está prestes a excluir SUA CONTA DE ${roleLabel.toUpperCase()} permanentemente. Todo o seu progresso e acesso serão perdidos. Tem certeza absoluta?`)) {
       try {
         await supabase.rpc('delete_user_account', { target_user_id: user.auth_id });
         alert('Conta excluída com sucesso.');
@@ -153,12 +154,23 @@ const Settings = () => {
         
         {/* Informações Pessoais Card */}
         <div className="bg-slate-900/60 backdrop-blur-xl border border-slate-700/50 rounded-3xl shadow-lg p-8 relative overflow-hidden">
-          <h2 className="text-xl font-bold text-slate-100 mb-6 flex items-center gap-2">
-            <span className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-500">
-              <User size={18} />
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+            <h2 className="text-xl font-bold text-slate-100 flex items-center gap-2">
+              <span className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-500">
+                <User size={18} />
+              </span>
+              Informações Pessoais
+            </h2>
+            <span
+              className={`text-xs font-bold px-3 py-1 rounded-full border ${
+                isAdmin
+                  ? 'bg-purple-500/15 text-purple-300 border-purple-500/30'
+                  : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+              }`}
+            >
+              {roleLabel}
             </span>
-            Informações Pessoais
-          </h2>
+          </div>
           
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-8">
             {/* Avatar Picker */}
@@ -167,7 +179,7 @@ const Settings = () => {
                 {preview ? (
                   <img src={preview} alt="Preview" className="w-full h-full object-cover" />
                 ) : (
-                  <span className="font-bold text-4xl text-slate-400">{name ? name.charAt(0).toUpperCase() : 'A'}</span>
+                  <span className="font-bold text-4xl text-slate-400">{name ? name.charAt(0).toUpperCase() : (isAdmin ? 'A' : 'P')}</span>
                 )}
               </div>
               <label htmlFor="avatar-upload" className="absolute bottom-0 right-0 w-10 h-10 bg-emerald-500 rounded-full flex items-center justify-center text-white cursor-pointer hover:bg-emerald-600 transition-colors shadow-lg border-2 border-slate-800 hover:scale-110">
@@ -251,7 +263,7 @@ const Settings = () => {
           <AlertCircle size={20} />
           Zona de Perigo
         </h3>
-        <p className="text-slate-400 mb-6 text-sm relative z-10 max-w-2xl">A exclusão da conta é permanente e não pode ser desfeita. Todo o seu histórico e acesso administrativo serão apagados para sempre.</p>
+        <p className="text-slate-400 mb-6 text-sm relative z-10 max-w-2xl">A exclusão da conta é permanente e não pode ser desfeita. Todo o seu histórico e acesso ao painel serão apagados para sempre.</p>
         <button 
           onClick={handleDeleteAccount}
           className="relative z-10 px-6 py-3 bg-rose-500/10 text-rose-500 border border-rose-500/20 hover:bg-rose-500 hover:text-white rounded-xl font-semibold transition-all duration-300 flex items-center justify-center sm:justify-start gap-2 shadow-[0_0_15px_rgba(244,63,94,0.1)] hover:shadow-[0_0_20px_rgba(244,63,94,0.3)]"

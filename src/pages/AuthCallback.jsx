@@ -11,9 +11,9 @@ export default function AuthCallback() {
     // Só redireciona quando o AuthContext terminar de carregar e confirmar o admin
     if (!loading) {
       if (signed) {
-        navigate('/dashboard');
+        navigate('/dashboard', { replace: true });
       } else {
-        navigate('/');
+        navigate('/login', { replace: true });
       }
     }
   }, [signed, loading, navigate]);

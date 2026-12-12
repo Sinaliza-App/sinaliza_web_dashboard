@@ -7,9 +7,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Smartphone, Download } from 'lucide-react';
 
 const DashboardLayout = () => {
-  const { user } = useContext(AuthContext);
+  const { user, isAdmin } = useContext(AuthContext);
   const location = useLocation();
   const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false);
+  const roleLabel = isAdmin ? 'Administrador' : 'Professor';
 
   // Helper function to resolve profile picture URL
   const getProfilePicture = (path) => {
@@ -27,8 +28,8 @@ const DashboardLayout = () => {
   const getPageTitle = () => {
     if (location.pathname === '/dashboard') return { title: 'Visão Geral', sub: 'Acompanhe as métricas do SINALIZA' };
     if (location.pathname === '/dashboard/ranking') return { title: 'Ranking', sub: 'Top 50 alunos com ligas' };
-    if (location.pathname === '/dashboard/users') return { title: 'Comunidade', sub: 'Gerenciamento de alunos e reports' };
-    if (location.pathname === '/dashboard/content') return { title: 'Conteúdo', sub: 'Gerencie módulos, lições e dicionário' };
+    if (location.pathname === '/dashboard/users') return { title: 'Administração de Pessoas', sub: 'Gerenciamento de usuários, permissões e reports' };
+    if (location.pathname === '/dashboard/content') return { title: 'Gestão de Conteúdo', sub: 'Gerencie módulos e lições' };
     if (location.pathname === '/dashboard/coleta') return { title: 'Estúdio de Coleta & IA', sub: 'Curadoria de amostras e gravação de sinais via webcam' };
     if (location.pathname === '/dashboard/notifications') return { title: 'Notificações', sub: 'Envie avisos para os alunos' };
     if (location.pathname === '/dashboard/tester') return { title: 'Laboratório de IA', sub: 'Teste o modelo ONNX diretamente na nuvem' };
@@ -70,18 +71,27 @@ const DashboardLayout = () => {
             </button>
 
             <div className="text-right hidden sm:block">
-              <p className="text-sm font-medium text-slate-200">{user?.name || 'Administrador'}</p>
+              <p className="text-sm font-medium text-slate-200">{user?.name || roleLabel}</p>
               <div className="flex items-center justify-end gap-1.5 mt-0.5">
+                <span
+                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                    isAdmin
+                      ? 'bg-purple-500/15 text-purple-300 border-purple-500/30'
+                      : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                  }`}
+                >
+                  {roleLabel}
+                </span>
                 <span className="text-xs font-bold bg-emerald-500/10 text-emerald-400 px-1.5 py-0.5 rounded">{user?.total_score || 0} XP</span>
                 <span className="text-xs text-slate-500">•</span>
-                <p className="text-xs text-slate-400">{user?.email || 'admin@sinaliza.com'}</p>
+                <p className="text-xs text-slate-400">{user?.email || ''}</p>
               </div>
             </div>
             <div className="w-10 h-10 rounded-full bg-slate-700 border-2 border-emerald-500 flex items-center justify-center overflow-hidden shrink-0">
               {user?.profile_picture ? (
                  <img src={getProfilePicture(user.profile_picture)} alt="Profile" className="w-full h-full object-cover" />
               ) : (
-                 <span className="font-bold text-slate-300">{user?.name ? user.name.charAt(0).toUpperCase() : 'A'}</span>
+                 <span className="font-bold text-slate-300">{user?.name ? user.name.charAt(0).toUpperCase() : roleLabel.charAt(0)}</span>
               )}
             </div>
           </div>

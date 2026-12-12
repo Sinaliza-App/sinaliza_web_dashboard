@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { formatSignLabel } from '../utils/formatSignLabel';
 
 const ModelTester = () => {
   const videoRef = useRef(null);
@@ -9,7 +11,7 @@ const ModelTester = () => {
 
   const [prediction, setPrediction] = useState('--');
   const [confidence, setConfidence] = useState(0);
-  const [logs, setLogs] = useState(["[INFO] Inicializando laboratório local..."]);
+  const [initError, setInitError] = useState(null);
   const [status, setStatus] = useState({
     camera: false,
     holistic: false,
@@ -17,15 +19,8 @@ const ModelTester = () => {
     onnxMlp: false
   });
 
-  const addLog = (msg, type = "info") => {
-    setLogs(prev => {
-      const newLogs = [...prev, `[${type.toUpperCase()}] ${msg}`];
-      if (newLogs.length > 10) newLogs.shift();
-      return newLogs;
-    });
-  };
-
   useEffect(() => {
+    let isMounted = true;
     let sessionLstm = null;
     let sessionMlp = null;
     let classMapLstm = {};
@@ -36,28 +31,32 @@ const ModelTester = () => {
     let holisticInstance = null;
 
     const initONNX = async () => {
-      try {
-        addLog("Baixando JSON de Classes...", "info");
-        const [resLstm, resMlp] = await Promise.all([
-          fetch('/class_map_lstm.json'),
-          fetch('/class_map_alfabeto.json')
-        ]);
-        classMapLstm = await resLstm.json();
-        classMapMlp = await resMlp.json();
+      if (!window.ort) {
+        throw new Error('Motor ONNX Runtime Web não carregado no navegador.');
+      }
 
-        addLog("Carregando Modelos ONNX...", "info");
-        const [sessLstm, sessMlp] = await Promise.all([
-          window.ort.InferenceSession.create('/modelo_lstm_libras.onnx', { executionProviders: ['wasm'] }),
-          window.ort.InferenceSession.create('/modelo_mlp_alfabeto.onnx', { executionProviders: ['wasm'] })
-        ]);
+      const [resLstm, resMlp] = await Promise.all([
+        fetch('/class_map_lstm.json'),
+        fetch('/class_map_alfabeto.json')
+      ]);
 
-        sessionLstm = sessLstm;
-        sessionMlp = sessMlp;
+      if (!resLstm.ok || !resMlp.ok) {
+        throw new Error('Não foi possível carregar os mapas de sinais.');
+      }
 
+      classMapLstm = await resLstm.json();
+      classMapMlp = await resMlp.json();
+
+      const [sessLstm, sessMlp] = await Promise.all([
+        window.ort.InferenceSession.create('/modelo_lstm_libras.onnx', { executionProviders: ['wasm'] }),
+        window.ort.InferenceSession.create('/modelo_mlp_alfabeto.onnx', { executionProviders: ['wasm'] })
+      ]);
+
+      sessionLstm = sessLstm;
+      sessionMlp = sessMlp;
+
+      if (isMounted) {
         setStatus(s => ({ ...s, onnxLstm: true, onnxMlp: true }));
-        addLog("Motores ONNX Runtime prontos!", "ok");
-      } catch (e) {
-        addLog("Falha ao inicializar IA: " + e.message, "error");
       }
     };
 
@@ -207,7 +206,8 @@ const ModelTester = () => {
     };
 
     const onResults = async (results) => {
-      setStatus(s => ({ ...s, holistic: true }));
+      if (!isMounted) return;
+      setStatus(s => (s.holistic ? s : { ...s, holistic: true }));
 
       const canvasCtx = canvasRef.current?.getContext('2d');
       if (canvasCtx && canvasRef.current) {
@@ -250,39 +250,52 @@ const ModelTester = () => {
     };
 
     const bootstrap = async () => {
-      await initONNX();
+      try {
+        await initONNX();
 
-      holisticInstance = new window.Holistic({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/holistic/${file}` });
-      holisticInstance.setOptions({
-        selfieMode: true,
-        modelComplexity: 1,
-        smoothLandmarks: true,
-        enableSegmentation: false,
-        smoothSegmentation: false,
-        refineFaceLandmarks: false,
-        minDetectionConfidence: 0.5,
-        minTrackingConfidence: 0.5
-      });
-      holisticInstance.onResults(onResults);
+        if (!window.Holistic || !window.Camera) {
+          throw new Error('Bibliotecas de detecção de câmera não estão disponíveis.');
+        }
 
-      if (videoRef.current) {
-        cameraInstance = new window.Camera(videoRef.current, {
-          onFrame: async () => {
-            setStatus(s => ({ ...s, camera: true }));
-            if (videoRef.current) {
-              await holisticInstance.send({ image: videoRef.current });
-            }
-          },
-          width: 640,
-          height: 480
+        holisticInstance = new window.Holistic({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/holistic/${file}` });
+        holisticInstance.setOptions({
+          selfieMode: true,
+          modelComplexity: 1,
+          smoothLandmarks: true,
+          enableSegmentation: false,
+          smoothSegmentation: false,
+          refineFaceLandmarks: false,
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5
         });
-        cameraInstance.start();
+        holisticInstance.onResults(onResults);
+
+        if (videoRef.current) {
+          cameraInstance = new window.Camera(videoRef.current, {
+            onFrame: async () => {
+              if (!isMounted) return;
+              setStatus(s => (s.camera ? s : { ...s, camera: true }));
+              if (videoRef.current && holisticInstance) {
+                await holisticInstance.send({ image: videoRef.current });
+              }
+            },
+            width: 640,
+            height: 480
+          });
+          await cameraInstance.start();
+        }
+      } catch (err) {
+        console.error('Erro ao inicializar Testador IA:', err);
+        if (isMounted) {
+          setInitError('Não foi possível inicializar a câmera ou o modelo de IA. Verifique as permissões do navegador e recarregue a página.');
+        }
       }
     };
 
     bootstrap();
 
     return () => {
+      isMounted = false;
       if (cameraInstance) cameraInstance.stop();
       if (holisticInstance) holisticInstance.close();
     };
@@ -294,6 +307,9 @@ const ModelTester = () => {
     setPrediction('--');
     setConfidence(0);
   };
+
+  const isEngineReady = status.onnxLstm && status.onnxMlp && status.camera && status.holistic;
+  const isModelsLoaded = status.onnxLstm && status.onnxMlp;
 
   return (
     <div className="p-6">
@@ -334,7 +350,7 @@ const ModelTester = () => {
 
           <div className="bg-slate-800 p-6 rounded-2xl shadow-lg border border-slate-700 transition-all hover:-translate-y-1 hover:border-slate-600">
             <h3 className="text-slate-400 text-xs font-bold uppercase tracking-wider mb-2">Previsão em Tempo Real</h3>
-            <div className="text-4xl font-black text-emerald-400 mb-4">{prediction}</div>
+            <div className="text-4xl font-black text-emerald-400 mb-4">{formatSignLabel(prediction)}</div>
 
             <div className="flex justify-between text-sm text-slate-300 mb-2">
               <span>Confiança</span>
@@ -364,13 +380,31 @@ const ModelTester = () => {
             </div>
           </div>
 
-          <div className="bg-black p-4 rounded-xl border border-slate-800 overflow-y-auto h-40">
-            {logs.map((log, i) => (
-              <div key={i} className={`text-xs font-mono mb-1 ${log.includes('[ERROR]') ? 'text-red-500' : log.includes('[OK]') ? 'text-green-500' : 'text-slate-500'}`}>
-                {log}
+          {initError ? (
+            <div className="bg-rose-500/10 border border-rose-500/30 p-4 rounded-2xl flex items-start gap-3 text-rose-300 text-sm">
+              <AlertTriangle size={20} className="shrink-0 mt-0.5 text-rose-400" />
+              <div>
+                <p className="font-bold text-rose-200">Atenção</p>
+                <p className="text-xs text-rose-300/90 mt-0.5 leading-relaxed">{initError}</p>
               </div>
-            ))}
-          </div>
+            </div>
+          ) : isEngineReady ? (
+            <div className="bg-emerald-500/10 border border-emerald-500/30 p-4 rounded-2xl flex items-center gap-3 text-emerald-300 text-sm">
+              <CheckCircle2 size={20} className="shrink-0 text-emerald-400" />
+              <div>
+                <p className="font-bold text-emerald-200">Pronto para uso</p>
+                <p className="text-xs text-emerald-300/80 mt-0.5">Posicione-se em frente à câmera para testar os sinais.</p>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-amber-500/10 border border-amber-500/30 p-4 rounded-2xl flex items-center gap-3 text-amber-200 text-sm">
+              <Loader2 size={20} className="shrink-0 animate-spin text-amber-400" />
+              <div>
+                <p className="font-bold">{isModelsLoaded ? 'Inicializando câmera e detecção...' : 'Carregando modelo...'}</p>
+                <p className="text-xs text-amber-200/80 mt-0.5">Aguarde alguns instantes enquanto preparamos o reconhecimento.</p>
+              </div>
+            </div>
+          )}
 
         </div>
       </div>
