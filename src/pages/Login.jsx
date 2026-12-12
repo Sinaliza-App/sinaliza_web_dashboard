@@ -1,5 +1,5 @@
 import { useState, useContext, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../contexts/AuthContext';
 import { 
   Eye, 
@@ -13,9 +13,10 @@ import {
   KeyRound, 
   MailCheck, 
   RefreshCw,
-  Sparkles,
   ShieldCheck,
-  ArrowRight
+  ArrowLeft,
+  ArrowRight,
+  X
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import DownloadModal from '../components/DownloadModal';
@@ -39,6 +40,7 @@ function Login() {
   const [teacherCode, setTeacherCode] = useState('');
   const [activationCode, setActivationCode] = useState('');
   const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false);
+  const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);
 
   const { 
     signIn, 
@@ -195,8 +197,16 @@ function Login() {
         <div className="absolute -bottom-40 left-1/2 w-96 h-96 bg-emerald-700/20 rounded-full blur-[120px] animate-pulse" style={{ animationDelay: '4s' }}></div>
       </div>
 
-      {/* Botão Superior de Baixar o App */}
-      <header className="absolute top-5 right-5 sm:right-8 z-20">
+      {/* Barra Superior: Voltar ao início + Baixar o App */}
+      <header className="absolute top-5 left-5 right-5 sm:left-8 sm:right-8 z-20 flex items-center justify-between gap-3">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-slate-900/80 hover:bg-slate-800/90 border border-slate-700/70 hover:border-emerald-500/50 text-slate-200 hover:text-white rounded-2xl backdrop-blur-xl shadow-lg text-xs font-semibold transition-all duration-300"
+        >
+          <ArrowLeft size={15} className="text-emerald-400" />
+          <span>Voltar ao início</span>
+        </Link>
+
         <button
           type="button"
           onClick={() => setIsDownloadModalOpen(true)}
@@ -657,8 +667,19 @@ function Login() {
           </>
         )}
 
-        {/* Rodapé com Download Rápido do Aplicativo */}
-        <div className="mt-8 pt-5 border-t border-slate-800/80 text-center">
+        {/* Rodapé com Aviso LGPD e Download Rápido do Aplicativo */}
+        <div className="mt-8 pt-5 border-t border-slate-800/80 text-center space-y-3">
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            Seus dados são tratados exclusivamente para fins educacionais em conformidade com a{' '}
+            <button
+              type="button"
+              onClick={() => setIsPrivacyModalOpen(true)}
+              className="text-emerald-400 hover:text-emerald-300 underline font-medium transition-colors"
+            >
+              Política de Privacidade e LGPD
+            </button>
+            .
+          </p>
           <button
             type="button"
             onClick={() => setIsDownloadModalOpen(true)}
@@ -676,6 +697,80 @@ function Login() {
         isOpen={isDownloadModalOpen} 
         onClose={() => setIsDownloadModalOpen(false)} 
       />
+
+      {/* Modal Informativo de Privacidade e LGPD */}
+      <AnimatePresence>
+        {isPrivacyModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsPrivacyModalOpen(false)}
+              className="absolute inset-0 bg-slate-950/85 backdrop-blur-md"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 16 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 16 }}
+              className="relative z-10 w-full max-w-lg bg-slate-900/95 border border-slate-700/70 rounded-3xl p-6 sm:p-7 shadow-2xl text-slate-200 space-y-4"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+                    <ShieldCheck size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-white">Política de Privacidade e LGPD</h3>
+                    <p className="text-xs text-slate-400">Transparência sobre dados no SINALIZA</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsPrivacyModalOpen(false)}
+                  className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                  aria-label="Fechar política de privacidade"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="space-y-3 text-xs text-slate-300 leading-relaxed max-h-[60vh] overflow-y-auto pr-1">
+                <div className="p-3.5 rounded-2xl bg-slate-800/50 border border-slate-700/50">
+                  <p className="font-semibold text-white mb-1">1. Dados de Conta e Finalidade Educacional</p>
+                  <p className="text-slate-400">
+                    Coletamos apenas nome, e-mail e papel institucional (Professor ou Administrador) para autenticação, controle de acesso pedagógico e registro de progresso educacional na plataforma SINALIZA.
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-slate-800/50 border border-slate-700/50">
+                  <p className="font-semibold text-white mb-1">2. Processamento Local de Câmera</p>
+                  <p className="text-slate-400">
+                    No Testador de IA e no Estúdio de Coleta, o vídeo da câmera é processado localmente no seu dispositivo/navegador sem armazenamento de imagens ou gravações de vídeo. Apenas coordenadas numéricas (landmarks) são enviadas quando você grava explicitamente uma amostra no Estúdio de Coleta.
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-slate-800/50 border border-slate-700/50">
+                  <p className="font-semibold text-white mb-1">3. Direitos do Titular (LGPD)</p>
+                  <p className="text-slate-400">
+                    Em conformidade com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018), você pode consultar e atualizar seus dados pessoais ou excluir permanentemente sua conta a qualquer momento na página de Configurações do painel.
+                  </p>
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setIsPrivacyModalOpen(false)}
+                  className="px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-xl transition-colors"
+                >
+                  Entendi
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

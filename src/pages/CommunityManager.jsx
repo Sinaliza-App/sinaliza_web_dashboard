@@ -4,8 +4,14 @@ import { AuthContext } from '../contexts/AuthContext';
 import { Trash2, Shield, AlertTriangle, Users, GraduationCap, Lock, CheckCircle } from 'lucide-react';
 import { motion } from 'framer-motion';
 
+const formatShortId = (id) => {
+  if (id === null || id === undefined) return '--';
+  const str = String(id);
+  return str.length > 10 ? `${str.slice(0, 8)}...` : str;
+};
+
 export default function CommunityManager() {
-  const { user: currentUser, isAdmin: isSuperAdmin } = useContext(AuthContext);
+  const { isAdmin: isSuperAdmin } = useContext(AuthContext);
   const [activeTab, setActiveTab] = useState('users'); // 'users', 'reports'
   const [users, setUsers] = useState([]);
   const [reports, setReports] = useState([]);
@@ -108,10 +114,10 @@ export default function CommunityManager() {
     <div className="space-y-8 animate-fade-in bg-slate-950 min-h-screen text-slate-100 font-sans p-8 flex-1">
       <div className="flex justify-between items-end">
         <div>
-          <h1 className="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-neon-green to-neon-blue">
-            Comunidade & Suporte
+          <h1 className="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-300">
+            Administração de Pessoas
           </h1>
-          <p className="text-slate-400 mt-2">Gerencie alunos, permissões e denúncias (reports) do aplicativo.</p>
+          <p className="text-slate-400 mt-2">Gerencie usuários, papéis de acesso e reports do aplicativo.</p>
         </div>
       </div>
 
@@ -120,7 +126,7 @@ export default function CommunityManager() {
         <button
           onClick={() => setActiveTab('users')}
           className={`flex-1 flex items-center justify-center space-x-2 py-3 rounded-xl font-bold transition-all duration-300 ${activeTab === 'users'
-              ? 'bg-neon-blue text-black shadow-[0_0_20px_rgba(0,240,255,0.3)]'
+              ? 'bg-emerald-500 text-slate-950 shadow-[0_0_20px_rgba(16,185,129,0.3)]'
               : 'text-slate-400 hover:text-white hover:bg-slate-700/50'
             }`}
         >
@@ -177,7 +183,7 @@ export default function CommunityManager() {
                           </div>
                           <div>
                             <span className="font-medium text-slate-200 block">{user.name}</span>
-                            <span className="text-[11px] text-slate-500">ID #{user.id}</span>
+                            <span className="text-[11px] text-slate-500" title={String(user.id)}>ID #{formatShortId(user.id)}</span>
                           </div>
                         </div>
                       </td>
@@ -216,7 +222,7 @@ export default function CommunityManager() {
                             }`}
                           >
                             {isUserAdmin ? <Shield className="w-3.5 h-3.5" /> : isUserTeacher ? <GraduationCap className="w-3.5 h-3.5" /> : <Users className="w-3.5 h-3.5" />}
-                            <span>{isUserAdmin ? "ADMIN" : isUserTeacher ? "PROFESSOR" : "ALUNO"}</span>
+                            <span>{isUserAdmin ? "Administrador" : isUserTeacher ? "Professor" : "Aluno"}</span>
                           </span>
                         )}
                       </td>
@@ -277,8 +283,8 @@ export default function CommunityManager() {
                   >
                     <div className="flex-1">
                       <div className="flex items-center space-x-2 mb-2">
-                        <span className="text-xs font-bold text-slate-500 bg-slate-800 px-2 py-1 rounded-md">
-                          {report.target_type === 'lesson' ? 'LIÇÃO' : 'SINAL'} #{report.target_id}
+                        <span className="text-xs font-bold text-slate-500 bg-slate-800 px-2 py-1 rounded-md" title={String(report.target_id)}>
+                          {report.target_type === 'lesson' ? 'LIÇÃO' : 'SINAL'} #{formatShortId(report.target_id)}
                         </span>
                         <span className="text-xs text-slate-500">
                           {new Date(report.created_at).toLocaleString()}

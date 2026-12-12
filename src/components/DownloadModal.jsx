@@ -6,7 +6,6 @@ import {
   Smartphone, 
   QrCode, 
   ShieldCheck, 
-  Sparkles, 
   CheckCircle2, 
   ExternalLink,
   Cpu,
@@ -166,14 +165,14 @@ export default function DownloadModal({ isOpen, onClose }) {
                 </div>
               </div>
 
-              {/* Botão Principal: Download via GitHub Release Oficial */}
+              {/* Botão Principal: Download direto do APK */}
               <button
                 type="button"
                 onClick={() => handleDirectDownload(githubReleaseApkUrl)}
                 className="w-full group flex items-center justify-center gap-3 py-4 px-6 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 rounded-2xl font-bold text-base shadow-[0_0_25px_rgba(16,185,129,0.35)] hover:shadow-[0_0_35px_rgba(16,185,129,0.5)] transition-all duration-300 transform active:scale-[0.98]"
               >
                 <Download className="w-5 h-5 group-hover:translate-y-0.5 transition-transform" />
-                <span>Baixar APK Oficial (GitHub CDN)</span>
+                <span>Download direto (APK)</span>
               </button>
 
               {/* Opção Alternativa: Servidor Web Local */}
@@ -184,7 +183,7 @@ export default function DownloadModal({ isOpen, onClose }) {
                   className="text-xs text-slate-400 hover:text-emerald-400 flex items-center gap-1 transition-colors"
                 >
                   <Globe size={13} />
-                  <span>Download direto do site (.apk local)</span>
+                  <span>Baixar pelo servidor local (.apk)</span>
                 </button>
 
                 <a
@@ -254,7 +253,7 @@ export default function DownloadModal({ isOpen, onClose }) {
                 </div>
                 <div className="text-left text-xs">
                   <p className="font-semibold text-white">Baixe o arquivo .apk</p>
-                  <p className="text-slate-400 mt-0.5">Clique em "Baixar APK Oficial" ou aponte a câmera do celular para o QR Code.</p>
+                  <p className="text-slate-400 mt-0.5">Clique em "Download direto (APK)" ou aponte a câmera do celular para o QR Code.</p>
                 </div>
               </div>
 

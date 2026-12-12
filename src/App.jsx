@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useContext } from 'react';
 import { AuthProvider, AuthContext } from './contexts/AuthContext';
+import LandingPage from './pages/LandingPage';
 import Login from './pages/Login';
 import DashboardLayout from './layouts/DashboardLayout';
 import Dashboard from './pages/Dashboard';
@@ -18,20 +19,21 @@ import './App.css';
 function PrivateRoute({ children }) {
   const { signed, loading } = useContext(AuthContext);
   if (loading) return <div className="h-screen flex items-center justify-center bg-slate-900 text-white">Carregando...</div>;
-  return signed ? children : <Navigate to="/" />;
+  return signed ? children : <Navigate to="/login" replace />;
 }
 
 function PublicRoute({ children }) {
   const { signed, loading } = useContext(AuthContext);
   if (loading) return <div className="h-screen flex items-center justify-center bg-slate-900 text-white">Carregando...</div>;
-  return signed ? <Navigate to="/dashboard" /> : children;
+  return signed ? <Navigate to="/dashboard" replace /> : children;
 }
 
 function AnimatedRoutes() {
   const location = useLocation();
   return (
     <Routes location={location}>
-      <Route path="/" element={<PublicRoute><Login /></PublicRoute>} />
+      <Route path="/" element={<LandingPage />} />
+      <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
       <Route path="/auth/callback" element={<AuthCallback />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       

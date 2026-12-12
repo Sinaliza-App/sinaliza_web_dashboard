@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../services/supabase';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BookOpen, Library, Plus, Edit2, Trash2, X, Check, Save, EyeOff, AlertTriangle } from 'lucide-react';
@@ -7,6 +7,7 @@ export default function ContentManager() {
   const [activeTab, setActiveTab] = useState('lessons'); // UI state
   const [displayedTab, setDisplayedTab] = useState('lessons'); // Data state
   const [items, setItems] = useState([]);
+  const [modules, setModules] = useState([]);
   const [loading, setLoading] = useState(true);
 
   // States for modal
@@ -16,11 +17,24 @@ export default function ContentManager() {
   // Form states
   const [formData, setFormData] = useState({});
 
-  const fetchData = async (tabToFetch) => {
+  const fetchModules = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from('modules')
+        .select('id, title')
+        .order('id', { ascending: true });
+      if (error) throw error;
+      setModules(data || []);
+    } catch (error) {
+      console.error('Error fetching modules:', error);
+    }
+  }, []);
+
+  const fetchData = useCallback(async (tabToFetch = 'lessons') => {
+    const resolvedTab = tabToFetch === 'modules' ? 'modules' : 'lessons';
     setLoading(true);
     try {
-      let table = 'lessons';
-      if (tabToFetch === 'modules') table = 'modules';
+      const table = resolvedTab === 'modules' ? 'modules' : 'lessons';
 
       const { data, error } = await supabase
         .from(table)
@@ -29,17 +43,21 @@ export default function ContentManager() {
 
       if (error) throw error;
       setItems(data || []);
-      setDisplayedTab(tabToFetch);
+      setDisplayedTab(resolvedTab);
     } catch (error) {
       console.error('Error fetching data:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchModules();
+  }, [fetchModules]);
 
   useEffect(() => {
     fetchData(activeTab);
-  }, [activeTab]);
+  }, [activeTab, fetchData]);
 
   const getTableName = () => {
     if (activeTab === 'modules') return 'modules';
@@ -52,7 +70,10 @@ export default function ContentManager() {
     try {
       const { error } = await supabase.from(getTableName()).delete().eq('id', id);
       if (error) throw error;
-      fetchData();
+      fetchData(activeTab);
+      if (activeTab === 'modules') {
+        fetchModules();
+      }
     } catch (error) {
       console.error('Error deleting:', error);
       alert('Erro ao excluir item.');
@@ -76,20 +97,37 @@ export default function ContentManager() {
     try {
       const table = getTableName();
 
-      // Remove read-only fields that Supabase won't accept on insert/update
-      // eslint-disable-next-line no-unused-vars
-      const { id, created_at, ...cleanData } = formData;
+      let payload;
+      if (table === 'modules') {
+        payload = {
+          title: formData.title?.trim(),
+          description: formData.description || null,
+          is_draft: Boolean(formData.is_draft),
+        };
+      } else {
+        const parsedModuleId = formData.module_id ? parseInt(formData.module_id, 10) : null;
+        payload = {
+          title: formData.title?.trim(),
+          description: formData.description || null,
+          example_image_url: formData.example_image_url?.trim() || null,
+          module_id: Number.isNaN(parsedModuleId) ? null : parsedModuleId,
+          is_draft: Boolean(formData.is_draft),
+        };
+      }
 
       if (editingItem) {
-        const { error } = await supabase.from(table).update(cleanData).eq('id', editingItem.id);
+        const { error } = await supabase.from(table).update(payload).eq('id', editingItem.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from(table).insert([cleanData]);
+        const { error } = await supabase.from(table).insert([payload]);
         if (error) throw error;
       }
 
       setIsModalOpen(false);
-      fetchData();
+      fetchData(activeTab);
+      if (activeTab === 'modules') {
+        fetchModules();
+      }
     } catch (error) {
       console.error('Error saving:', error);
       let errorMsg = error.message || '';
@@ -104,13 +142,13 @@ export default function ContentManager() {
     <div className="space-y-8 animate-fade-in text-slate-100 font-sans p-8 flex-1">
       <div className="flex justify-between items-end">
         <div>
-          <h1 className="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-neon-green to-neon-blue">
+          <h1 className="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-neon-green">
             Gestão de Conteúdo
           </h1>
           <p className="text-slate-400 mt-2">Adicione e organize Módulos, Lições e o Dicionário.</p>
           <div className="mt-4 inline-flex items-center space-x-2 bg-amber-500/10 border border-amber-500/30 text-amber-500 px-4 py-2 rounded-xl text-sm font-medium">
             <AlertTriangle className="w-4 h-4" />
-            <span>Itens marcados como <strong>RASCUNHO</strong> não aparecem no App para os alunos, apenas para administradores.</span>
+            <span>Itens marcados como <strong>RASCUNHO</strong> não aparecem no App para os alunos, apenas para professores e administradores.</span>
           </div>
         </div>
         <button
@@ -132,7 +170,7 @@ export default function ContentManager() {
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
             className={`flex-1 flex items-center justify-center space-x-2 py-3 rounded-xl font-bold transition-all duration-300 ${activeTab === tab.id
-                ? 'bg-neon-blue text-black shadow-[0_0_20px_rgba(0,240,255,0.3)]'
+                ? 'bg-emerald-500 text-slate-950 shadow-[0_0_20px_rgba(16,185,129,0.3)]'
                 : 'text-slate-400 hover:text-white hover:bg-slate-700/50'
               }`}
           >
@@ -195,7 +233,7 @@ export default function ContentManager() {
                           <div className="flex justify-end space-x-2">
                             <button
                               onClick={() => openModal(item)}
-                              className="p-2 bg-slate-700/50 hover:bg-neon-blue hover:text-black text-slate-300 rounded-lg transition-colors"
+                              className="p-2 bg-slate-700/50 hover:bg-emerald-500 hover:text-slate-950 text-slate-300 rounded-lg transition-colors"
                             >
                               <Edit2 className="w-4 h-4" />
                             </button>
@@ -253,7 +291,7 @@ export default function ContentManager() {
                     required
                     value={formData.title || ''}
                     onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-neon-blue"
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-emerald-500"
                     placeholder="Ex: Alfabeto em Libras"
                   />
                 </div>
@@ -264,19 +302,19 @@ export default function ContentManager() {
                     rows="3"
                     value={formData.description || ''}
                     onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-neon-blue"
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-emerald-500"
                     placeholder="Descrição do conteúdo..."
                   />
                 </div>
 
-                {(activeTab === 'lessons' || activeTab === 'dictionary') && (
+                {activeTab === 'lessons' && (
                   <div>
                     <label className="block text-sm font-medium text-slate-400 mb-1">URL da Mídia (GIF/Imagem/Vídeo)</label>
                     <input
                       type="text"
-                      value={formData.gif_url || formData.example_image_url || ''}
-                      onChange={(e) => setFormData({ ...formData, gif_url: e.target.value, example_image_url: e.target.value })}
-                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-neon-blue"
+                      value={formData.example_image_url || ''}
+                      onChange={(e) => setFormData({ ...formData, example_image_url: e.target.value })}
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-emerald-500"
                       placeholder="https://..."
                     />
                   </div>
@@ -284,25 +322,24 @@ export default function ContentManager() {
 
                 {activeTab === 'lessons' && (
                   <div>
-                    <label className="block text-sm font-medium text-slate-400 mb-1">ID do Módulo</label>
-                    <input
-                      type="number"
-                      value={formData.module_id || ''}
-                      onChange={(e) => setFormData({ ...formData, module_id: parseInt(e.target.value) })}
-                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-neon-blue"
-                    />
-                  </div>
-                )}
-
-                {activeTab === 'dictionary' && (
-                  <div>
-                    <label className="block text-sm font-medium text-slate-400 mb-1">Gesture ID (Modelo AI)</label>
-                    <input
-                      type="text"
-                      value={formData.gesture_id || ''}
-                      onChange={(e) => setFormData({ ...formData, gesture_id: e.target.value })}
-                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-neon-blue"
-                    />
+                    <label className="block text-sm font-medium text-slate-400 mb-1">Módulo</label>
+                    <select
+                      value={formData.module_id ?? ''}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          module_id: e.target.value ? parseInt(e.target.value, 10) : null,
+                        })
+                      }
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-emerald-500"
+                    >
+                      <option value="">Selecione um módulo...</option>
+                      {modules.map((mod) => (
+                        <option key={mod.id} value={mod.id}>
+                          #{mod.id} — {mod.title}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 )}
 
@@ -321,7 +358,7 @@ export default function ContentManager() {
                   </div>
                   <div>
                     <p className="text-white font-bold">Salvar como Rascunho</p>
-                    <p className="text-xs text-slate-400">Rascunhos só são visíveis para Administradores (Professores).</p>
+                    <p className="text-xs text-slate-400">Rascunhos ficam visíveis apenas para Professores e Administradores.</p>
                   </div>
                 </div>
 

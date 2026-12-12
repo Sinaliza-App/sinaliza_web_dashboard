@@ -3,6 +3,7 @@ import { supabase } from '../services/supabase';
 import { motion } from 'framer-motion';
 import { Users, Activity, Flame, AlertTriangle, Check, TrendingUp, BarChart3 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, AreaChart, Area, CartesianGrid } from 'recharts';
+import { formatSignLabel } from '../utils/formatSignLabel';
 
 const CHART_COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#8b5cf6', '#ef4444'];
 
@@ -63,8 +64,9 @@ const Dashboard = () => {
 
         // === PROCESSAMENTO DOS GRÁFICOS ===
         // 1. Novos Usuários por Semana (últimas 6 semanas)
-        const { data: allUsersForCharts } = await supabase.from('users').select('created_at, total_score');
+        const { data: allUsersForCharts } = await supabase.from('users').select('created_at, total_score, role, is_admin');
         const usersData = allUsersForCharts || [];
+        const studentUsers = usersData.filter(u => !u.is_admin && u.role !== 'admin' && u.role !== 'teacher');
         
         const weekLabels = [];
         const weekCounts = [];
@@ -110,7 +112,7 @@ const Dashboard = () => {
           const weekEnd = new Date(weekStart);
           weekEnd.setDate(weekEnd.getDate() + 7);
           
-          const usersInWeek = usersData.filter(u => new Date(u.created_at) <= weekEnd);
+          const usersInWeek = studentUsers.filter(u => new Date(u.created_at) <= weekEnd);
           const avgXp = usersInWeek.length > 0 
             ? Math.round(usersInWeek.reduce((sum, u) => sum + (u.total_score || 0), 0) / usersInWeek.length)
             : 0;
@@ -189,7 +191,7 @@ const Dashboard = () => {
   return (
     <div className="p-8 flex-1 font-sans text-slate-100">
       <div className="mb-8">
-        <h2 className="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-blue-500">Visão Geral</h2>
+        <h2 className="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-300">Visão Geral</h2>
         <p className="text-slate-400 mt-2 text-lg">Métricas em tempo real da plataforma Sinaliza.</p>
       </div>
 
@@ -289,7 +291,7 @@ const Dashboard = () => {
           className="bg-slate-900/60 backdrop-blur-xl border border-slate-700/50 p-6 rounded-3xl shadow-lg"
         >
           <div className="flex items-center gap-3 mb-6">
-            <div className="p-2 bg-blue-500/20 rounded-lg text-blue-400">
+            <div className="p-2 bg-emerald-500/20 rounded-lg text-emerald-400">
               <Users size={20} />
             </div>
             <h3 className="text-white font-bold">Distribuição por Nível</h3>
@@ -338,24 +340,27 @@ const Dashboard = () => {
           className="bg-slate-900/60 backdrop-blur-xl border border-slate-700/50 p-6 rounded-3xl shadow-lg"
         >
           <div className="flex items-center gap-3 mb-6">
-            <div className="p-2 bg-purple-500/20 rounded-lg text-purple-400">
+            <div className="p-2 bg-emerald-500/20 rounded-lg text-emerald-400">
               <TrendingUp size={20} />
             </div>
-            <h3 className="text-white font-bold">XP Médio da Turma</h3>
+            <div>
+              <h3 className="text-white font-bold">XP Médio Geral</h3>
+              <p className="text-xs text-slate-400">Média acumulada entre os alunos cadastrados</p>
+            </div>
           </div>
           <ResponsiveContainer width="100%" height={200}>
             <AreaChart data={xpOverTime}>
               <defs>
                 <linearGradient id="xpGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.4} />
-                  <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0} />
+                  <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
+                  <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
               <XAxis dataKey="name" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
               <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
               <Tooltip content={<CustomTooltip />} />
-              <Area type="monotone" dataKey="xp" stroke="#8b5cf6" strokeWidth={2} fill="url(#xpGradient)" />
+              <Area type="monotone" dataKey="xp" stroke="#10b981" strokeWidth={2} fill="url(#xpGradient)" />
             </AreaChart>
           </ResponsiveContainer>
         </motion.div>
@@ -432,7 +437,7 @@ const Dashboard = () => {
                 difficultSigns.map((item, i) => (
                   <div key={i} className="space-y-2">
                     <div className="flex justify-between text-sm">
-                      <span className="text-slate-300 font-medium">{item.sign}</span>
+                      <span className="text-slate-300 font-medium">{formatSignLabel(item.sign)}</span>
                       <span className="text-slate-400 font-semibold">
                         {item.total_errors} {item.total_errors === 1 ? 'erro' : 'erros'}
                         <span className="text-slate-500 text-xs ml-1.5">({item.percent}%)</span>
@@ -465,7 +470,7 @@ const Dashboard = () => {
             transition={{ delay: 0.4, type: "spring", stiffness: 250 }}
             className="bg-slate-900/60 backdrop-blur-xl border border-slate-700/50 rounded-3xl shadow-[0_0_40px_rgba(0,0,0,0.3)] p-6 flex-1 relative overflow-hidden"
           >
-            <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
+            <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
             <div className="flex items-center justify-between mb-6 relative z-10">
               <h3 className="text-xl font-bold text-white">Novos Alunos</h3>
               <Users className="text-emerald-500" size={24} />

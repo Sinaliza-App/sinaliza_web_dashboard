@@ -1,14 +1,106 @@
-import { useState, useEffect, useRef, useCallback, useContext } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import api from '../services/api';
-import { AuthContext } from '../contexts/AuthContext';
-import { 
-  Camera, CheckCircle, XCircle, Edit3, Download, RefreshCw, 
-  Layers, Video, BarChart3, Sparkles, AlertCircle, Play, RotateCcw, ShieldCheck 
+import {
+  CheckCircle, XCircle, Edit3, Download, RefreshCw,
+  Layers, Video, BarChart3, Sparkles, AlertCircle, Play, ShieldCheck
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { formatSignLabel } from '../utils/formatSignLabel';
+
+const formatShortId = (id) => {
+  if (id === null || id === undefined) return '--';
+  const str = String(id);
+  return str.length > 10 ? `${str.slice(0, 8)}...` : str;
+};
+
+const distance3D = (x1, y1, z1, x2, y2, z2) => {
+  return Math.sqrt((x1 - x2) ** 2 + (y1 - y2) ** 2 + (z1 - z2) ** 2);
+};
+
+const extractFeatures = (results) => {
+  const features = new Array(258).fill(0.0);
+  if (results.poseLandmarks) {
+    for (let i = 0; i < 33; i++) {
+      const lm = results.poseLandmarks[i];
+      features[i * 4] = lm.x;
+      features[(i * 4) + 1] = lm.y;
+      features[(i * 4) + 2] = lm.z;
+      features[(i * 4) + 3] = lm.visibility || 0;
+    }
+  }
+  if (results.leftHandLandmarks) {
+    for (let i = 0; i < 21; i++) {
+      const lm = results.leftHandLandmarks[i];
+      features[132 + (i * 3)] = lm.x;
+      features[132 + (i * 3) + 1] = lm.y;
+      features[132 + (i * 3) + 2] = lm.z;
+    }
+  }
+  if (results.rightHandLandmarks) {
+    for (let i = 0; i < 21; i++) {
+      const lm = results.rightHandLandmarks[i];
+      features[195 + (i * 3)] = lm.x;
+      features[195 + (i * 3) + 1] = lm.y;
+      features[195 + (i * 3) + 2] = lm.z;
+    }
+  }
+
+  // Normalizar Pose (Índices 0 a 131) — ombro esquerdo (11) e ombro direito (12)
+  let hasPose = false;
+  for (let i = 0; i < 132; i++) {
+    if (features[i] !== 0) {
+      hasPose = true;
+      break;
+    }
+  }
+
+  if (hasPose) {
+    const shLeftX = features[11 * 4];
+    const shLeftY = features[11 * 4 + 1];
+    const shLeftZ = features[11 * 4 + 2];
+    const shRightX = features[12 * 4];
+    const shRightY = features[12 * 4 + 1];
+    const shRightZ = features[12 * 4 + 2];
+
+    const midX = (shLeftX + shRightX) / 2.0;
+    const midY = (shLeftY + shRightY) / 2.0;
+    const midZ = (shLeftZ + shRightZ) / 2.0;
+
+    const shDist = distance3D(shLeftX, shLeftY, shLeftZ, shRightX, shRightY, shRightZ);
+    const scale = shDist > 1e-5 ? shDist : 1.0;
+
+    for (let i = 0; i < 33; i++) {
+      features[i * 4] = (features[i * 4] - midX) / scale;
+      features[i * 4 + 1] = (features[i * 4 + 1] - midY) / scale;
+      features[i * 4 + 2] = (features[i * 4 + 2] - midZ) / scale;
+      // visibility (i * 4 + 3) permanece inalterada
+    }
+  }
+
+  // Normalização relativa das mãos (mesmo algoritmo do backend / cv_utils.py)
+  const normalizeHand = (startIdx) => {
+    let hasHand = false;
+    for (let i = 0; i < 21; i++) {
+      if (features[startIdx + i * 3] !== 0) hasHand = true;
+    }
+    if (hasHand) {
+      const wristX = features[startIdx], wristY = features[startIdx + 1], wristZ = features[startIdx + 2];
+      const mcpX = features[startIdx + 9 * 3], mcpY = features[startIdx + 9 * 3 + 1], mcpZ = features[startIdx + 9 * 3 + 2];
+      const handSize = distance3D(wristX, wristY, wristZ, mcpX, mcpY, mcpZ);
+      const scale = handSize > 1e-5 ? handSize : 1.0;
+      for (let i = 0; i < 21; i++) {
+        features[startIdx + i * 3] = (features[startIdx + i * 3] - wristX) / scale;
+        features[startIdx + i * 3 + 1] = (features[startIdx + i * 3 + 1] - wristY) / scale;
+        features[startIdx + i * 3 + 2] = (features[startIdx + i * 3 + 2] - wristZ) / scale;
+      }
+    }
+  };
+  normalizeHand(132);
+  normalizeHand(195);
+  return features;
+};
 
 export default function DataStudio() {
-  const { user } = useContext(AuthContext);
   const [activeTab, setActiveTab] = useState('curadoria'); // 'curadoria', 'gravacao', 'metricas'
   
   // --- Estados da Curadoria ---
@@ -122,58 +214,31 @@ export default function DataStudio() {
   // MOTOR DE CAPTURA COM WEBCAM & MEDIAPIPE HOLISTIC
   // =========================================================================
 
-  const distance3D = (x1, y1, z1, x2, y2, z2) => {
-    return Math.sqrt((x1 - x2) ** 2 + (y1 - y2) ** 2 + (z1 - z2) ** 2);
-  };
+  const finishRecording = useCallback(async () => {
+    recordingStateRef.current.isRecording = false;
+    setIsRecording(false);
+    const capturedData = [...recordingStateRef.current.buffer];
 
-  const extractFeatures = (results) => {
-    const features = new Array(258).fill(0.0);
-    if (results.poseLandmarks) {
-      for (let i = 0; i < 33; i++) {
-        const lm = results.poseLandmarks[i];
-        features[i * 4] = lm.x;
-        features[(i * 4) + 1] = lm.y;
-        features[(i * 4) + 2] = lm.z;
-        features[(i * 4) + 3] = lm.visibility || 0;
-      }
-    }
-    if (results.leftHandLandmarks) {
-      for (let i = 0; i < 21; i++) {
-        const lm = results.leftHandLandmarks[i];
-        features[132 + (i * 3)] = lm.x;
-        features[132 + (i * 3) + 1] = lm.y;
-        features[132 + (i * 3) + 2] = lm.z;
-      }
-    }
-    if (results.rightHandLandmarks) {
-      for (let i = 0; i < 21; i++) {
-        const lm = results.rightHandLandmarks[i];
-        features[195 + (i * 3)] = lm.x;
-        features[195 + (i * 3) + 1] = lm.y;
-        features[195 + (i * 3) + 2] = lm.z;
-      }
-    }
+    setStudioFeedback({ type: 'info', message: 'Salvando amostra validada no servidor...' });
 
-    // Normalização relativa (mesmo algoritmo do backend / cv_utils.py)
-    const normalizeHand = (startIdx) => {
-      let hasHand = false;
-      for (let i = 0; i < 21; i++) { if (features[startIdx + i * 3] !== 0) hasHand = true; }
-      if (hasHand) {
-        const wristX = features[startIdx], wristY = features[startIdx + 1], wristZ = features[startIdx + 2];
-        const mcpX = features[startIdx + 9 * 3], mcpY = features[startIdx + 9 * 3 + 1], mcpZ = features[startIdx + 9 * 3 + 2];
-        const handSize = distance3D(wristX, wristY, wristZ, mcpX, mcpY, mcpZ);
-        const scale = handSize > 1e-5 ? handSize : 1.0;
-        for (let i = 0; i < 21; i++) {
-          features[startIdx + i * 3] = (features[startIdx + i * 3] - wristX) / scale;
-          features[startIdx + i * 3 + 1] = (features[startIdx + i * 3 + 1] - wristY) / scale;
-          features[startIdx + i * 3 + 2] = (features[startIdx + i * 3 + 2] - wristZ) / scale;
-        }
-      }
-    };
-    normalizeHand(132);
-    normalizeHand(195);
-    return features;
-  };
+    try {
+      const response = await api.post('/coleta/amostra', {
+        sign_name: recordingStateRef.current.targetSign,
+        mode: recordingStateRef.current.recordMode,
+        raw_landmarks: capturedData,
+        source: 'web_studio',
+        reporter_role: 'professor'
+      });
+
+      setStudioFeedback({
+        type: 'success',
+        message: `Sinal "${recordingStateRef.current.targetSign}" gravado com sucesso! Amostra #${formatShortId(response.data.sample_id)} validada.`
+      });
+    } catch (err) {
+      console.error('Erro ao salvar gravação:', err);
+      setStudioFeedback({ type: 'error', message: 'Erro ao enviar amostra para o servidor.' });
+    }
+  }, []);
 
   // Inicializa câmera ao entrar na aba de Gravação
   useEffect(() => {
@@ -272,7 +337,7 @@ export default function DataStudio() {
         cameraInstanceRef.current = null;
       }
     };
-  }, [activeTab]);
+  }, [activeTab, finishRecording]);
 
   // DISPARAR GRAVAÇÃO COM CONTAGEM REGRESSIVA
   const handleStartRecording = () => {
@@ -305,38 +370,12 @@ export default function DataStudio() {
     setRecordedFramesCount(0);
   };
 
-  const finishRecording = async () => {
-    recordingStateRef.current.isRecording = false;
-    setIsRecording(false);
-    const capturedData = [...recordingStateRef.current.buffer];
-
-    setStudioFeedback({ type: 'info', message: 'Salvando amostra validada no servidor...' });
-
-    try {
-      const response = await api.post('/coleta/amostra', {
-        sign_name: recordingStateRef.current.targetSign,
-        mode: recordingStateRef.current.recordMode,
-        raw_landmarks: capturedData,
-        source: 'web_studio',
-        reporter_role: 'professor'
-      });
-
-      setStudioFeedback({ 
-        type: 'success', 
-        message: `Sinal "${recordingStateRef.current.targetSign}" gravado com sucesso! Amostra #${response.data.sample_id} validada.` 
-      });
-    } catch (err) {
-      console.error('Erro ao salvar gravação:', err);
-      setStudioFeedback({ type: 'error', message: 'Erro ao enviar amostra para o servidor.' });
-    }
-  };
-
   return (
     <div className="space-y-8 animate-fade-in bg-slate-950 min-h-screen text-slate-100 font-sans p-8 flex-1">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400">
+          <h1 className="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-300">
             Estúdio de Coleta & Curadoria de IA
           </h1>
           <p className="text-slate-400 mt-2">
@@ -361,7 +400,7 @@ export default function DataStudio() {
           onClick={() => setActiveTab('curadoria')}
           className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-bold transition-all ${
             activeTab === 'curadoria'
-              ? 'bg-cyan-500 text-slate-950 shadow-[0_0_20px_rgba(6,182,212,0.3)]'
+              ? 'bg-emerald-500 text-slate-950 shadow-[0_0_20px_rgba(16,185,129,0.3)]'
               : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
           }`}
         >
@@ -385,7 +424,7 @@ export default function DataStudio() {
           onClick={() => setActiveTab('metricas')}
           className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-bold transition-all ${
             activeTab === 'metricas'
-              ? 'bg-purple-500 text-slate-950 shadow-[0_0_20px_rgba(168,85,247,0.3)]'
+              ? 'bg-emerald-500 text-slate-950 shadow-[0_0_20px_rgba(16,185,129,0.3)]'
               : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
           }`}
         >
@@ -413,7 +452,7 @@ export default function DataStudio() {
                   onClick={() => setStatusFilter(f.id)}
                   className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
                     statusFilter === f.id
-                      ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-sm'
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
                       : 'bg-slate-800/60 text-slate-400 border border-slate-700/50 hover:text-white'
                   }`}
                 >
@@ -424,7 +463,7 @@ export default function DataStudio() {
 
             <button
               onClick={fetchSamples}
-              className="flex items-center gap-2 text-xs font-medium text-slate-400 hover:text-cyan-400 transition-colors p-2"
+              className="flex items-center gap-2 text-xs font-medium text-slate-400 hover:text-emerald-400 transition-colors p-2"
             >
               <RefreshCw size={14} className={loadingSamples ? 'animate-spin' : ''} />
               <span>Atualizar Fila</span>
@@ -441,8 +480,8 @@ export default function DataStudio() {
           {/* Tabela de Amostras */}
           <div className="bg-slate-900/60 border border-slate-800 rounded-3xl overflow-hidden backdrop-blur-xl shadow-xl">
             {loadingSamples ? (
-              <div className="p-16 text-center text-cyan-400 flex flex-col items-center">
-                <div className="w-8 h-8 border-4 border-cyan-400 border-t-transparent rounded-full animate-spin"></div>
+              <div className="p-16 text-center text-emerald-400 flex flex-col items-center">
+                <div className="w-8 h-8 border-4 border-emerald-400 border-t-transparent rounded-full animate-spin"></div>
                 <p className="mt-4 font-bold text-sm tracking-wider">CARREGANDO AMOSTRAS...</p>
               </div>
             ) : samples.length === 0 ? (
@@ -469,12 +508,14 @@ export default function DataStudio() {
                   <tbody className="divide-y divide-slate-800/60 text-sm">
                     {samples.map((sample) => (
                       <tr key={sample.id} className="hover:bg-slate-800/30 transition-colors">
-                        <td className="p-4 text-slate-500 font-mono">#{sample.id}</td>
+                        <td className="p-4 text-slate-500 font-mono text-xs" title={String(sample.id)}>
+                          #{formatShortId(sample.id)}
+                        </td>
                         <td className="p-4 font-bold text-slate-100">
-                          <span className="text-cyan-400">{sample.sign_name}</span>
+                          <span className="text-emerald-400" title={sample.sign_name}>{formatSignLabel(sample.sign_name)}</span>
                           {sample.corrected_sign && sample.corrected_sign !== sample.sign_name && (
                             <span className="ml-2 text-xs font-normal text-emerald-400">
-                              (Corrigido: {sample.corrected_sign})
+                              (Corrigido: {formatSignLabel(sample.corrected_sign)})
                             </span>
                           )}
                         </td>
@@ -520,7 +561,7 @@ export default function DataStudio() {
                                 setEditingSample(sample);
                                 setCorrectedSignInput(sample.corrected_sign || sample.sign_name);
                               }}
-                              className="p-2 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 rounded-lg transition-colors"
+                              className="p-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 rounded-lg transition-colors"
                               title="Corrigir classe do sinal"
                             >
                               <Edit3 size={16} />
@@ -550,7 +591,9 @@ export default function DataStudio() {
       {editingSample && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-700 p-6 rounded-3xl max-w-md w-full shadow-2xl">
-            <h3 className="text-xl font-bold text-white mb-2">Corrigir Sinal da Amostra #{editingSample.id}</h3>
+            <h3 className="text-xl font-bold text-white mb-2" title={String(editingSample.id)}>
+              Corrigir Sinal da Amostra #{formatShortId(editingSample.id)}
+            </h3>
             <p className="text-slate-400 text-xs mb-4">
               Se o aluno pretendia fazer um sinal mas executou outro gesto válido, corrija o rótulo antes de validar:
             </p>
@@ -559,7 +602,7 @@ export default function DataStudio() {
               value={correctedSignInput}
               onChange={(e) => setCorrectedSignInput(e.target.value)}
               placeholder="Nome correto do sinal (ex: bom_dia, comer)"
-              className="w-full px-4 py-3 bg-slate-950 border border-slate-700 rounded-xl text-white mb-4 focus:ring-2 focus:ring-cyan-500 outline-none"
+              className="w-full px-4 py-3 bg-slate-950 border border-slate-700 rounded-xl text-white mb-4 focus:ring-2 focus:ring-emerald-500 outline-none"
             />
             <div className="flex justify-end gap-3">
               <button
@@ -570,7 +613,7 @@ export default function DataStudio() {
               </button>
               <button
                 onClick={() => handleEvaluate(editingSample.id, 'validado', correctedSignInput)}
-                className="px-4 py-2 bg-cyan-500 text-slate-950 font-bold rounded-xl text-sm hover:bg-cyan-400"
+                className="px-4 py-2 bg-emerald-500 text-slate-950 font-bold rounded-xl text-sm hover:bg-emerald-400"
               >
                 Salvar & Validar
               </button>
@@ -610,7 +653,7 @@ export default function DataStudio() {
                     exit={{ scale: 1.5, opacity: 0 }}
                     className="absolute inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center"
                   >
-                    <div className="text-8xl font-black text-cyan-400 drop-shadow-[0_0_30px_rgba(6,182,212,0.8)]">
+                    <div className="text-8xl font-black text-emerald-400 drop-shadow-[0_0_30px_rgba(16,185,129,0.8)]">
                       {countdown}
                     </div>
                   </motion.div>
@@ -637,7 +680,7 @@ export default function DataStudio() {
               <div className="w-full max-w-[640px] mt-4">
                 <div className="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden">
                   <div
-                    className="bg-gradient-to-r from-cyan-400 to-emerald-400 h-2.5 rounded-full transition-all duration-75"
+                    className="bg-gradient-to-r from-emerald-500 to-neon-green h-2.5 rounded-full transition-all duration-75"
                     style={{ width: `${(recordedFramesCount / (recordMode === 'alfabeto' ? 20 : 30)) * 100}%` }}
                   ></div>
                 </div>
@@ -710,7 +753,7 @@ export default function DataStudio() {
                           : 'bg-slate-800/40 text-slate-400 border-slate-800 hover:text-white'
                       }`}
                     >
-                      {s}
+                      {formatSignLabel(s)}
                     </button>
                   ))}
                 </div>
@@ -723,7 +766,7 @@ export default function DataStudio() {
                     ? 'bg-rose-500/10 border-rose-500/30 text-rose-400'
                     : studioFeedback.type === 'success'
                     ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                    : 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300'
+                    : 'bg-teal-500/10 border-teal-500/30 text-teal-300'
                 }`}>
                   {studioFeedback.message}
                 </div>
@@ -781,8 +824,8 @@ export default function DataStudio() {
             </div>
 
             <div className="bg-slate-900/60 border border-slate-800 p-6 rounded-3xl">
-              <span className="text-cyan-400 text-xs font-bold uppercase tracking-wider">Classes em Coleta</span>
-              <div className="text-3xl font-black text-cyan-400 mt-2">{stats.per_sign?.length || 0}</div>
+              <span className="text-emerald-400 text-xs font-bold uppercase tracking-wider">Classes em Coleta</span>
+              <div className="text-3xl font-black text-emerald-400 mt-2">{stats.per_sign?.length || 0}</div>
               <span className="text-xs text-slate-500 mt-1 block">Sinais com registros</span>
             </div>
           </div>
@@ -807,8 +850,10 @@ export default function DataStudio() {
                   return (
                     <div key={item.sign_name} className="bg-slate-950/60 border border-slate-800/80 p-4 rounded-2xl">
                       <div className="flex items-center justify-between mb-2">
-                        <span className="font-bold text-white uppercase text-sm">{item.sign_name}</span>
-                        <span className="text-xs font-mono text-cyan-400">
+                        <span className="font-bold text-white text-sm" title={item.sign_name}>
+                          {formatSignLabel(item.sign_name)}
+                        </span>
+                        <span className="text-xs font-mono text-emerald-400">
                           {item.validated_samples}/{targetMeta}
                         </span>
                       </div>
@@ -816,7 +861,7 @@ export default function DataStudio() {
                       <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden mb-2">
                         <div
                           className={`h-2 rounded-full transition-all duration-300 ${
-                            progressPct >= 100 ? 'bg-emerald-400' : 'bg-cyan-500'
+                            progressPct >= 100 ? 'bg-emerald-400' : 'bg-emerald-500/70'
                           }`}
                           style={{ width: `${progressPct}%` }}
                         ></div>

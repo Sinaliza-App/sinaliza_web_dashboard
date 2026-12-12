@@ -67,7 +67,7 @@ export default function ResetPassword() {
       // Desloga por segurança e manda para o Login
       setTimeout(async () => {
         await supabase.auth.signOut();
-        navigate('/');
+        navigate('/login', { replace: true });
       }, 2000);
       
     } catch (err) {

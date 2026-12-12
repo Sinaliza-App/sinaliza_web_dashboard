@@ -22,15 +22,15 @@ const Sidebar = () => {
     localStorage.setItem('@Sinaliza:sidebarCollapsed', newState);
   };
 
-  const handleLogout = () => {
-    signOut();
-    navigate('/');
+  const handleLogout = async () => {
+    await signOut();
+    navigate('/login', { replace: true });
   };
 
   const menuItems = [
     { name: 'Visão Geral', path: '/dashboard', icon: <LayoutDashboard size={20} className="shrink-0" /> },
-    { name: 'Conteúdo (CRUD)', path: '/dashboard/content', icon: <Database size={20} className="shrink-0" /> },
-    { name: 'Comunidade', path: '/dashboard/users', icon: <Users size={20} className="shrink-0" /> },
+    { name: 'Gestão de Conteúdo', path: '/dashboard/content', icon: <Database size={20} className="shrink-0" /> },
+    { name: 'Administração de Pessoas', path: '/dashboard/users', icon: <Users size={20} className="shrink-0" /> },
     { name: 'Estúdio de Coleta', path: '/dashboard/coleta', icon: <Camera size={20} className="shrink-0" /> },
     { name: 'Notificações', path: '/dashboard/notifications', icon: <BellRing size={20} className="shrink-0" /> },
     { name: 'Ranking', path: '/dashboard/ranking', icon: <Podium size={20} className="shrink-0" /> },
@@ -67,7 +67,7 @@ const Sidebar = () => {
               title={isCollapsed ? item.name : ""}
             >
               {item.icon}
-              {!isCollapsed && <span className="font-medium whitespace-nowrap">{item.name}</span>}
+              {!isCollapsed && <span className="text-sm font-medium whitespace-nowrap">{item.name}</span>}
             </Link>
           );
         })}
