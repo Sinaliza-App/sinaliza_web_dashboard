@@ -308,7 +308,7 @@ export default function LandingPage() {
             <motion.div {...heroMotionProps} className="lg:col-span-7 space-y-6">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold">
                 <Sparkles size={14} aria-hidden="true" />
-                <span>Projeto Acadêmico PIEC 3 • LIBRAS + Edge AI</span>
+                <span>Projeto Acadêmico • LIBRAS + Edge AI</span>
               </div>
 
               <h1
@@ -662,9 +662,7 @@ export default function LandingPage() {
           <div className="space-y-2">
             <div className="flex items-center gap-2.5">
               <img src="/letra_s.png" alt="Logo SINALIZA" className="w-7 h-7 object-contain" />
-              <span className="font-extrabold text-white tracking-tight">SINALIZA</span>
-              <span className="text-xs px-2 py-0.5 rounded-md bg-slate-900 border border-slate-800 text-slate-300">
-                PIEC 3
+              <span className="font-extrabold text-white tracking-tight">SINALIZA
               </span>
             </div>
             <p className="text-xs text-slate-400 max-w-md leading-relaxed">
